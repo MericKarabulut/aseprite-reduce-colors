@@ -20,8 +20,8 @@
 -- Use in Aseprite: File > Scripts > reduce_colors (copy this file into the
 -- folder shown by File > Scripts > Open Scripts Folder).
 --
--- Batch use (no window; flatten 0-20, default 7):
---   aseprite -b IN.aseprite --script-param colors=24 [--script-param flatten=7] [--script-param clean=1]
+-- Batch use (no window; flatten 0-20, default 4):
+--   aseprite -b IN.aseprite --script-param colors=24 [--script-param flatten=4] [--script-param clean=1]
 --            --script-param out=OUT.aseprite --script reduce_colors.lua
 
 local pc = app.pixelColor
@@ -286,7 +286,7 @@ end
 
 if not app.isUIAvailable then
   local k = tonumber(app.params.colors or "24")
-  local flatten = tonumber(app.params.flatten or "7")
+  local flatten = tonumber(app.params.flatten or "4")
   local clean = app.params.clean == "1"
   local before, after = reduce(sprite, k, flatten, clean)
   print(string.format("%d -> %d colours", before, after))
@@ -296,7 +296,7 @@ end
 
 local dlg = Dialog { title = "Reduce Colors" }
 dlg:slider { id = "colors", label = "Colours:", min = 2, max = 255, value = 24 }
-dlg:slider { id = "flatten", label = "Flatten noise:", min = 0, max = 20, value = 7 }
+dlg:slider { id = "flatten", label = "Flatten noise:", min = 0, max = 20, value = 4 }
 dlg:label { text = "0 = off. Higher merges more different tones; above ~9 outlines may break." }
 dlg:check { id = "clean", label = "Lone pixels:", text = "Remove (also removes eye highlights!)", selected = false }
 dlg:separator()

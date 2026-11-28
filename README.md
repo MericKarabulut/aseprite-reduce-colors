@@ -60,7 +60,7 @@ This script finds the colours the image **actually needs** and merges the rest i
 | Option | What it does |
 |---|---|
 | **Colours** | How many colours to keep, not counting transparency. 16–32 is a good start for a character. |
-| **Flatten noise** | 0–20, default 7. Speckles of near-identical tones take the surrounding colour. Higher values merge more different tones; above about 9, thin outlines may start to break. 0 turns it off. |
+| **Flatten noise** | 0–20, default 4. Speckles of near-identical tones take the surrounding colour. Higher values merge more different tones; around 7 even slightly different shading merges and above about 9 thin outlines may start to break. 0 turns it off. |
 | **Lone pixels: Remove** | A pixel with no same-colour neighbour takes the most common neighbour colour. This removes AI noise, **but also single-pixel highlights such as eye shines**, so it is off by default. |
 
 Pixels with alpha below 50% become transparent; all others become fully opaque.
@@ -70,12 +70,13 @@ Pixels with alpha below 50% become transparent; all others become fully opaque.
 ```sh
 aseprite -b input.aseprite \
   --script-param colors=24 \
+  --script-param flatten=4 \
   --script-param clean=1 \
   --script-param out=output.aseprite \
   --script reduce_colors.lua
 ```
 
-`flatten` (default 7) and `clean=1` are optional. Output can be any format Aseprite saves (`.aseprite`, `.png`, ...). On Windows,
+`flatten` (default 4) and `clean=1` are optional. Output can be any format Aseprite saves (`.aseprite`, `.png`, ...). On Windows,
 `aseprite.exe` is a GUI program, so in PowerShell run it with `Start-Process -Wait` if the next command needs
 the output file.
 
