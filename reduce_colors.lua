@@ -9,17 +9,19 @@
 --   3. k-means groups them into N clusters, weighted by pixel count.
 --   4. Each cluster is replaced by the colour it uses MOST - a real colour from
 --      the image, never an average (averages look muddy).
---   5. Optionally, lone pixels (no 8-neighbour of the same colour) take the most
+--   5. Flatten noise: speckles of near-identical tones in flat areas take the
+--      colour that surrounds them (strong contrasts are kept). On by default.
+--   6. Optionally, lone pixels (no 8-neighbour of the same colour) take the most
 --      common neighbour colour. This also eats eye highlights, so it is off by default.
---   6. The sprite becomes indexed: index 0 = transparent, then the N colours
+--   7. The sprite becomes indexed: index 0 = transparent, then the N colours
 --      sorted dark to light.
 -- Everything is one undo step.
 --
 -- Use in Aseprite: File > Scripts > reduce_colors (copy this file into the
 -- folder shown by File > Scripts > Open Scripts Folder).
 --
--- Batch use (no window):
---   aseprite -b IN.aseprite --script-param colors=24 [--script-param clean=1]
+-- Batch use (no window; flatten 0-20, default 7):
+--   aseprite -b IN.aseprite --script-param colors=24 [--script-param flatten=7] [--script-param clean=1]
 --            --script-param out=OUT.aseprite --script reduce_colors.lua
 
 local pc = app.pixelColor
@@ -129,6 +131,47 @@ local function build_map(colors, counts, k)
   return map, result
 end
 
+-- Flatten noise: AI art speckles flat areas with two or three very close tones.
+-- A pixel whose 8 neighbours contain MORE pixels of some other colour than of
+-- its own takes that colour - but only when the two colours look alike (OKLab
+-- distance below `limit`). Strong contrasts (outlines, eye shines) are never
+-- touched. Repeated until nothing changes, so small clumps melt too.
+local function flatten_noise(img, lab_of, limit)
+  local w, h = img.width, img.height
+  local limit2 = limit * limit
+  for pass = 1, 8 do
+    local src = img:clone()
+    local changed = 0
+    for y = 0, h - 1 do
+      for x = 0, w - 1 do
+        local px = src:getPixel(x, y)
+        if visible(px) then
+          local seen = {}
+          for dy = -1, 1 do
+            for dx = -1, 1 do
+              local nx, ny = x + dx, y + dy
+              if (dx ~= 0 or dy ~= 0) and nx >= 0 and ny >= 0 and nx < w and ny < h then
+                local q = src:getPixel(nx, ny)
+                if visible(q) then seen[q] = (seen[q] or 0) + 1 end
+              end
+            end
+          end
+          local best, best_n = nil, 0
+          for q, cnt in pairs(seen) do
+            if cnt > best_n or (cnt == best_n and q < best) then best, best_n = q, cnt end
+          end
+          if best and best ~= px and best_n > (seen[px] or 0)
+              and dist2(lab_of[rgb_key(px)], lab_of[rgb_key(best)]) < limit2 then
+            img:drawPixel(x, y, best)
+            changed = changed + 1
+          end
+        end
+      end
+    end
+    if changed == 0 then break end
+  end
+end
+
 -- Lone pixels take the most common colour among their 8 neighbours.
 local function remove_lone_pixels(img)
   local w, h = img.width, img.height
@@ -163,7 +206,7 @@ local function remove_lone_pixels(img)
   end
 end
 
-local function reduce(sprite, k, clean)
+local function reduce(sprite, k, flatten, clean)
   local before, after
   app.transaction("Reduce Colors", function()
     if sprite.colorMode ~= ColorMode.RGB then
@@ -190,6 +233,11 @@ local function reduce(sprite, k, clean)
     if k > before then k = before end
 
     local map, palette = build_map(colors, counts, k)
+    local lab_of = {}
+    for _, entry in ipairs(palette) do
+      local c = entry.color
+      lab_of[c] = oklab(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF)
+    end
 
     for _, cel in ipairs(sprite.cels) do
       local img = cel.image:clone()
@@ -201,6 +249,7 @@ local function reduce(sprite, k, clean)
           it(0)
         end
       end
+      if flatten > 0 then flatten_noise(img, lab_of, flatten / 100) end
       if clean then remove_lone_pixels(img) end
       cel.image = img
     end
@@ -237,8 +286,9 @@ end
 
 if not app.isUIAvailable then
   local k = tonumber(app.params.colors or "24")
+  local flatten = tonumber(app.params.flatten or "7")
   local clean = app.params.clean == "1"
-  local before, after = reduce(sprite, k, clean)
+  local before, after = reduce(sprite, k, flatten, clean)
   print(string.format("%d -> %d colours", before, after))
   if app.params.out then sprite:saveCopyAs(app.params.out) end
   return
@@ -246,6 +296,8 @@ end
 
 local dlg = Dialog { title = "Reduce Colors" }
 dlg:slider { id = "colors", label = "Colours:", min = 2, max = 255, value = 24 }
+dlg:slider { id = "flatten", label = "Flatten noise:", min = 0, max = 20, value = 7 }
+dlg:label { text = "0 = off. Higher merges more different tones; above ~9 outlines may break." }
 dlg:check { id = "clean", label = "Lone pixels:", text = "Remove (also removes eye highlights!)", selected = false }
 dlg:separator()
 dlg:button { id = "ok", text = "Reduce", focus = true }
@@ -253,7 +305,7 @@ dlg:button { id = "cancel", text = "Cancel" }
 dlg:show()
 
 if dlg.data.ok then
-  local before, after = reduce(sprite, dlg.data.colors, dlg.data.clean)
+  local before, after = reduce(sprite, dlg.data.colors, dlg.data.flatten, dlg.data.clean)
   app.refresh()
   app.alert(string.format("%d colours -> %d colours. Ctrl+Z undoes it.", before, after))
 end

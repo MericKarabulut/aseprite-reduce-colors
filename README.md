@@ -7,7 +7,15 @@ It is made for **AI-generated pixel art**: it turns noisy, over-shaded AI output
 
 ![Before and after: an AI-generated pixel art portrait reduced from 201 colours to 24 colours with the Reduce Colors Aseprite script, palettes shown below each image](images/before-after.png)
 
-*Left: AI-generated sprite, 201 colours. Right: the same sprite after one click, 24 colours. Palettes below, sorted dark to light.*
+*Left: AI-generated sprite, 201 colours. Right: the same sprite after one click (24 colours, noise flattening on). Palettes below, sorted dark to light.*
+
+## Installation
+
+1. Download [`reduce_colors.lua`](reduce_colors.lua).
+2. In Aseprite: **File → Scripts → Open Scripts Folder**, and copy the file there.
+3. **File → Scripts → Rescan Scripts Folder** (or restart Aseprite).
+
+Requires Aseprite **v1.3 or newer** (the script uses Lua 5.4 integer operators).
 
 ## Why?
 
@@ -36,19 +44,12 @@ This script finds the colours the image **actually needs** and merges the rest i
 - **Weighted by pixel count.** Big areas keep their exact colour; tiny stray shades merge into them.
 - **Deterministic.** The same image and settings always give the same result (no random seed).
 - **No dithering.** No noisy checkerboard patterns.
+- **Noise flattening.** Flat areas that AI speckled with two or three almost-identical tones become one clean tone. Outlines and highlights are kept because they have strong contrast.
 - **Optional lone-pixel cleanup.** Removes isolated single pixels that have no same-colour neighbour.
 - **Indexed output.** Palette index 0 is transparent, then your N colours from dark to light.
 - **One undo step.** `Ctrl+Z` reverts the whole thing.
 - **Works on every layer and frame** (all cels share the new palette).
 - **Batch / command line mode** for processing files without the GUI.
-
-## Installation
-
-1. Download [`reduce_colors.lua`](reduce_colors.lua).
-2. In Aseprite: **File → Scripts → Open Scripts Folder**, and copy the file there.
-3. **File → Scripts → Rescan Scripts Folder** (or restart Aseprite).
-
-Requires Aseprite **v1.3 or newer** (the script uses Lua 5.4 integer operators).
 
 ## Usage
 
@@ -59,6 +60,7 @@ Requires Aseprite **v1.3 or newer** (the script uses Lua 5.4 integer operators).
 | Option | What it does |
 |---|---|
 | **Colours** | How many colours to keep, not counting transparency. 16–32 is a good start for a character. |
+| **Flatten noise** | 0–20, default 7. Speckles of near-identical tones take the surrounding colour. Higher values merge more different tones; above about 9, thin outlines may start to break. 0 turns it off. |
 | **Lone pixels: Remove** | A pixel with no same-colour neighbour takes the most common neighbour colour. This removes AI noise, **but also single-pixel highlights such as eye shines**, so it is off by default. |
 
 Pixels with alpha below 50% become transparent; all others become fully opaque.
@@ -73,7 +75,7 @@ aseprite -b input.aseprite \
   --script reduce_colors.lua
 ```
 
-`clean=1` is optional. Output can be any format Aseprite saves (`.aseprite`, `.png`, ...). On Windows,
+`flatten` (default 7) and `clean=1` are optional. Output can be any format Aseprite saves (`.aseprite`, `.png`, ...). On Windows,
 `aseprite.exe` is a GUI program, so in PowerShell run it with `Start-Process -Wait` if the next command needs
 the output file.
 
@@ -90,7 +92,11 @@ the output file.
    group, and repeat until nothing changes.
 5. **Choose a representative:** every group is replaced by its **most used real colour**. Averages of brown and
    red look like neither; a real colour from the image keeps the artist's (or the model's) hue choices.
-6. **Rebuild the palette** (index 0 transparent, rest sorted by OKLab lightness) and convert to indexed with
+6. **Flatten noise:** a pixel takes the colour that is most common among its 8 neighbours when that colour
+   appears more often there than its own colour **and** the two colours are close in OKLab (distance below
+   flatten / 100). This repeats until nothing changes (at most 8 passes), so small clumps melt too. Strong
+   contrasts such as outlines and eye shines are above the limit and stay untouched.
+7. **Rebuild the palette** (index 0 transparent, rest sorted by OKLab lightness) and convert to indexed with
    dithering off.
 
 ## Tips for a hand-drawn look
